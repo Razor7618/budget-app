@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>能花多少</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffd84a"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="能花多少">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon.svg" type="image/svg+xml"><script src="head.js"></script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" hidden>
+  <main id="now"></main>
+  <footer>
+    <button type="button" class="btn" data-act="add">记一笔</button>
+    <button type="button" class="txt" data-act="list">这个月的账</button>
+    <button type="button" class="txt" data-act="plan">每月计划</button>
+  </footer>
+</div>
+<div id="empty" class="empty" hidden></div>
+
+<dialog id="add" aria-labelledby="addT">
+  <div class="dtop"><h2 id="addT">记一笔</h2><button type="button" class="x" data-act="close" aria-label="关掉"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <label class="amt"><span aria-hidden="true">$</span><input id="f-amt" inputmode="none" autocomplete="off" placeholder="0" aria-label="多少钱" enterkeyhint="done"></label>
+  <div class="scr">
+    <input id="f-name" class="name" type="text" autocomplete="off" autocapitalize="words" maxlength="80" placeholder="在哪花的" aria-label="在哪花的" enterkeyhint="done">
+    <div class="chips line" id="f-seen" aria-label="最近去过"></div>
+    <button type="button" class="how" id="f-how" data-act="how" aria-expanded="false" aria-controls="f-more"></button>
+    <div id="f-more" hidden>
+      <div class="chips line" id="f-card" role="group" aria-label="用哪张卡"></div>
+      <div class="chips line" id="f-day" role="group" aria-label="哪天"></div>
+      <input id="f-date" type="date" class="memo" aria-label="选日期" hidden>
+      <div class="chips" id="f-cat" role="group" aria-label="类别"></div>
+      <div class="chips line" id="f-who" role="group" aria-label="算谁的"></div>
+      <input id="f-memo" class="memo" type="text" autocomplete="off" maxlength="200" placeholder="备注" aria-label="备注">
+    </div>
+  </div>
+  <div class="keys" id="f-keys" aria-hidden="true"></div>
+  <div class="go"><button type="button" class="btn warn" id="f-del" data-act="del" hidden>删掉</button><button type="button" class="btn" id="f-go" data-act="save" disabled>记下来</button></div>
+</dialog>
+<dialog id="info" aria-labelledby="infoT"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
