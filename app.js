@@ -1,6 +1,6 @@
 /* The screens. Data comes from Store (store.js) as spreadsheet cells, Core turns it into figures, this file draws them.
-   One screen: what is left this month and a button to log a purchase. The month's purchases, the plan and the choices
-   that rarely change open on a tap. Everything else, and every explanation, stays in the spreadsheet. */
+   One screen: what is left this month, the wages, what is on each card, and a button to log a purchase. The purchases, the
+   plan and the choices that rarely change open on a tap. Everything else, and every explanation, stays in the spreadsheet. */
 {
 "use strict";
 const C = Core, $ = id => document.getElementById(id);
@@ -14,7 +14,7 @@ const whose = () => [["我", "算我的"], ["AA÷2", "两人平分"], ["AA÷3", 
 const keep = { get(k) { try { return localStorage.getItem("budget." + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("budget." + k, v); } catch { /* a private window keeps nothing */ } } };
 
 let G = null, CFG = {}, Q = [], ST = { s: "busy" }, S = null;
-let form = null, panel = "", move = null, drawn = {}, timer = 0, lastDay = today(); // move: the day whose accounts are open in the plan
+let form = null, panel = "", pick = "", move = null, drawn = {}, timer = 0, lastDay = today(); // pick: the card whose purchases are open; move: the day whose accounts are open in the plan
 const wide = () => matchMedia("(min-width:700px)").matches;
 
 /* ---------- the one screen ---------- */
@@ -35,13 +35,20 @@ function near() {
       return `<p class="due"><span>${d.unsure ? `看看 ${name} 还了没` : `${n < 0 ? `过了 ${-n} 天` : ["今天要还", "明天要还", "后天要还", "3 天后要还"][n]} ${name}`}</span><b class="n">${usd(d.pay)}</b></p>`;
     }).join("");
 }
+// the wages, and every card that was used; a card with its own statement day may still count for the month before
+function sums() {
+  const c = S.cur, line = (name, small, n) => `<span>${esc(name)}${small ? ` <small>${small}</small>` : ""}</span><b class="n">${usd(n)}</b>`;
+  const li = c.by.map(x => `<li><button type="button" data-act="card" data-id="${esc(x.card)}">${line(x.card, x.page === S.month ? "" : "算 " + mon(x.page), x.amt)}</button></li>`);
+  if (c.wage) li.unshift(`<li><div>${line("工资", c.wage.tax, c.wage.amt)}</div></li>`);
+  return `<ul class="sums">${li.join("")}</ul>${c.upTo ? `<p class="as${C.between(c.upTo, today()) > 7 ? " old" : ""}">更新到 ${md(c.upTo)}</p>` : ""}`;
+}
 function home() {
   const c = S?.cur, quiet = { off: "离线", wait: Q.length + " 笔等同步" }[ST.s], pill = quiet ? `<button type="button" class="pill" data-act="sync">${quiet}</button>` : "";
-  if (!c) return `${pill}<p class="lab">还能刷</p>${figure("$—")}${ST.s === "bad" ? "" : '<p class="sub">正在读你的表格</p>'}${trouble()}`;
+  if (!c) return `${pill}<div class="top"><p class="lab">还能刷</p>${figure("$—")}${ST.s === "bad" ? "" : '<p class="sub">正在读你的表格</p>'}${trouble()}</div>`;
   const over = c.left < 0;
-  return `${pill}<p class="lab">${mon(c.month)}${over ? "超了" : "还能刷"}</p>${figure(usd(Math.abs(c.left)), over)}
+  return `${pill}<div class="top"><p class="lab">${mon(c.month)}${over ? "超了" : "还能刷"}</p>${figure(usd(Math.abs(c.left)), over)}
 <p class="sub">${over ? `到 ${md(c.end)} 先别刷了` : c.days > 1 ? `到 ${md(c.end)}，每天约 ${usd(c.perDay)}` : "今天是这一期最后一天"}</p>
-${near()}${S.late ? `<p class="note">${mon(S.now.month)}的页还没建好，先看 ${mon(S.month)}的。</p>` : ""}${trouble()}`;
+${near()}${S.late ? `<p class="note">${mon(S.now.month)}的页还没建好，先看 ${mon(S.month)}的。</p>` : ""}${trouble()}</div><div>${sums()}</div>`;
 }
 
 /* ---------- what opens on a tap ---------- */
@@ -50,12 +57,12 @@ const out = (url, t) => (/^https:\/\//.test(url || "") ? `<a class="btn soft" hr
 const panels = {
   list() {
     let day = "";
-    const all = (S?.recent || []).filter(r => r.page === S.month || r.tag), li = all.map(r => {
-      const small = r.waiting ? ERR[r.err] || "等同步" : r.page !== S.month ? "算 " + mon(r.page) : "", d = r.date === day ? "" : md(day = r.date);
+    const one = S?.cur?.by.find(x => x.card === pick), all = (S?.recent || []).filter(r => (one ? r.card === one.card && r.page === one.page : r.page === S.month || r.tag)), li = all.map(r => {
+      const small = r.waiting ? ERR[r.err] || "等同步" : r.page !== S.month && !one ? "算 " + mon(r.page) : "", d = r.date === day ? "" : md(day = r.date);
       const inner = `<time>${d}</time><span><b>${esc(C.bare(r.name || "") || "没写商户")}</b>${small ? `<small>${small}</small>` : ""}</span><span class="n">${exact(r.amt)}</span>`, c = `item log${r.who === "排除" ? " not" : ""}${r.waiting ? " wait" : ""}`;
       return `<li>${r.tag ? `<button type="button" class="${c}" data-act="row" data-id="${esc(r.tag)}">${inner}</button>` : `<div class="${c}">${inner}</div>`}</li>`;
     }).join("");
-    return [S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>', out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
+    return [one ? `${esc(one.card)} ${one.page === S.month ? "" : mon(one.page)}刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>', out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
   },
   plan() {
     const P = S?.plan, t = today(), runs = [];
@@ -171,7 +178,7 @@ function save() {
 /* ---------- taps and keys ---------- */
 const acts = {
   add: () => openForm(), close: b => b.closest("dialog").close(), save, how: () => more($("f-more").hidden), sync: () => Store.refresh(true), fix: () => Store.fix(ST.why),
-  list: () => show("list"), plan: () => show("plan"), device: () => show("device"),
+  list: () => { pick = ""; show("list"); }, card: b => { pick = b.dataset.id; show("list"); }, plan: () => show("plan"), device: () => show("device"),
   move: b => { move = b.getAttribute("aria-expanded") === "true" ? "" : b.dataset.on; fill(); },
   row: b => { const r = S.recent.find(x => x.tag === b.dataset.id); if (r) { $("info").close(); openForm(r); } },
   del: b => { if (b.dataset.sure) { const r = form.old; $("add").close(); Store.undo(r); draw(); toast("删掉了"); } else { b.dataset.sure = 1; b.textContent = "真的删掉"; } },

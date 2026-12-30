@@ -54,6 +54,18 @@ const bare = s => s.replace(/[（(][^（()）]*[)）]/g, "").trim(); // the name
 const COLS = { id: "ID", date: "日期", card: "卡", name: "商户", amt: "金额", who: "归属", mine: "我的金额", cat: "类别", fix: "固定", note: "备注" };
 const ORDER = Object.keys(COLS);
 const MAX = 400; // the page's own sums stop 400 rows under the table's heading
+// the rows of one block of a month's page, from its heading down to its total
+function part(g, title) {
+  const h = row(g, starts(title)), o = [];
+  if (h < 0) return o;
+  const c = col(g, h, starts("金额"), 1), n = col(g, h, starts("备注"), 1);
+  for (let r = h + 1; r < g.length; r++) {
+    const name = at(g, r, 0);
+    if (!name || name === "合计") break;
+    o.push({ name, amt: (c < 0 ? null : money(at(g, r, c))) ?? 0, note: n < 0 ? "" : at(g, r, n) });
+  }
+  return o;
+}
 
 // One month's page: the limit, what is spent, and every purchase
 function readMonth(g, month) {
@@ -63,16 +75,11 @@ function readMonth(g, month) {
   const val = label => { const r = row(g, starts(label), Math.max(0, box + 1)); return r < 0 ? null : at(g, r, vc); };
   const out = {
     month, cap: money(val("刷卡上限")), spent: money(val("本期已刷")), left: money(val("还能刷")),
-    start: val("账单期开始"), end: val("账单期结束"), upTo: val("数字更新到"), cards: [], off: [], cats: [], rows: [], next: null, table: false,
+    start: val("账单期开始"), end: val("账单期结束"), upTo: val("数字更新到"), pay: part(g, "本期收入"), cards: [], on: {}, off: [], cats: [], rows: [], next: null, table: false,
   };
   for (const k of ["start", "end", "upTo"]) if (!isDay(out[k])) out[k] = null;
-  // cards that use up the limit, and the ways of paying that do not
-  const bills = row(g, starts("本期账单"));
-  if (bills >= 0) for (let r = bills + 1; r < g.length; r++) {
-    const s = at(g, r, 0);
-    if (!s || s === "合计") break;
-    (/^线下/.test(s) ? out.off : out.cards).push(bare(s));
-  }
+  // cards that use up the limit, with what is on each, and the ways of paying that do not
+  for (const x of part(g, "本期账单")) { const s = bare(x.name); if (/^线下/.test(s)) out.off.push(s); else { out.cards.push(s); out.on[s] = x.amt; } }
   const inc = row(g, s => s === "总收入");
   out.income = inc < 0 ? null : money(at(g, inc, vc));
   // the table of purchases
@@ -213,7 +220,7 @@ function readSettings(g) {
   const last = Number(v("每期最后一天")), cards = {};
   for (const x of list("自己出账的卡")) { const m = x.match(/^(.+?)\s*(\d{1,2})\s*[号日]?$/); if (m && m[2] > 1 && m[2] < 29) cards[m[1]] = Number(m[2]); }
   const url = v("改计划的网页");
-  return { rules: { last: last > 0 && last < 29 ? last : RULES.last, cards }, who: list("还能算给谁"), links: /^https:\/\//.test(url) ? [{ name: "每月能花多少", url }] : [] };
+  return { rules: { last: last > 0 && last < 29 ? last : RULES.last, cards }, who: list("还能算给谁"), wage: list("算工资的收入"), links: /^https:\/\//.test(url) ? [{ name: "每月能花多少", url }] : [] };
 }
 
 /* ---------- writing one purchase ---------- */
@@ -249,12 +256,16 @@ function build(grids, cfg = {}, waiting = [], today = dayKey()) {
   const out = { month, late: !!month && month !== now.month, now, pages, plan, debts, wait, cards: cur?.cards || [], off: cur?.off || [], cats: cur?.cats || [] };
   if (cur) {
     const { start, end } = spanOf(month, cfg.rules), s = cur.start || start, e = cur.end || end;
-    const counts = x => x.page === month && cur.cards.includes(x.card) && x.who !== "排除", sum = a => a.filter(counts).reduce((t, x) => t + x.amt, 0);
-    const extra = sum(wait) - sum(gone);
-    const spent = cents((cur.spent ?? 0) + extra), left = cents((cur.cap ?? 0) - spent);
+    const sum = (a, page, on) => a.filter(x => x.page === page && on.includes(x.card) && x.who !== "排除").reduce((t, x) => t + x.amt, 0);
+    const extra = (page, on) => sum(wait, page, on) - sum(gone, page, on);
+    const spent = cents((cur.spent ?? 0) + extra(month, cur.cards)), left = cents((cur.cap ?? 0) - spent);
+    // what is on each card: a card with its own statement day may still be filling the statement of the month before
+    const by = cur.cards.map(card => { const p = cfg.rules?.cards?.[card] ? pageFor(today, card, cfg.rules) : month, page = pages[p] ? p : month; return { card, page, amt: cents((pages[page].on[card] ?? 0) + extra(page, [card])) }; }).filter(x => x.amt);
+    const pay = cur.pay.filter(x => cfg.wage?.some(w => x.name.startsWith(w)));
+    const wage = pay.length ? { amt: cents(pay.reduce((t, x) => t + x.amt, 0)), tax: (pay.filter(x => x.amt).map(x => x.note).join(" ").match(/税[前后]/) || [""])[0] } : null;
     // days left as the page counts them: from the day after the figures were last brought up to date, but never before today
     const y = addDays(today, -1), base = cur.upTo && cur.upTo > y ? cur.upTo : y, days = Math.max(0, between(base < s ? addDays(s, -1) : base, e));
-    out.cur = { month, start: s, end: e, cap: cur.cap ?? 0, spent, left, days, perDay: days && left > 0 ? left / days : 0, upTo: cur.upTo,
+    out.cur = { month, start: s, end: e, cap: cur.cap ?? 0, spent, left, days, perDay: days && left > 0 ? left / days : 0, upTo: cur.upTo, by, wage,
       gone: Math.min(1, Math.max(0, between(s, today) + 1) / (between(s, e) + 1)), income: cur.income };
   }
   const all = Object.values(pages).flatMap(p => p.rows).filter(r => r.date && !off.has(r.tag));

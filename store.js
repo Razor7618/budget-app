@@ -12,7 +12,7 @@ const box = {
   names(start) { try { return Object.keys(localStorage).filter(k => k.startsWith("budget." + start)).map(k => k.slice(7)); } catch { return []; } },
 };
 
-let on, pair = null, grids = { pages: {} }, cfg = {}, mark = "", at = 0, live = false, tried = 0; // mark: what the script calls the copy held here
+let on, pair = null, grids = { pages: {} }, cfg = {}, url = "", mark = "", at = 0, live = false, tried = 0; // mark: what the script calls the copy held here
 let why = "", step = "", left = false, busy = false, asked = false, again = false, trouble = 0, prompt = null, saves = true;
 const q = new Map(), missing = new Set(); // q: purchases not in the spreadsheet yet, by tag
 
@@ -26,7 +26,9 @@ function codeIn(text) {
 const trace = p => { let h = 2166136261; for (const c of p.k + p.u) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };
 const code = () => `k=${pair.k}&u=${pair.u}`;
 const address = () => (pair.u[0] === "/" ? pair.u : `https://script.google.com/macros/s/${pair.u}/exec`);
-function forget() { grids = { pages: {} }; cfg = {}; mark = ""; at = 0; live = false; box.set("copy", null); box.set("at", null); on.config(cfg); on.grids(grids, 0, false); }
+// the settings are read afresh from the cells each time, so a newer page never works with what an older one made of them
+function hold(c) { ({ grids, mark } = c); url = c.url || c.cfg?.url || ""; cfg = { ...C.readSettings(grids.set), url }; }
+function forget() { grids = { pages: {} }; cfg = {}; url = mark = ""; at = 0; live = false; box.set("copy", null); box.set("at", null); on.config(cfg); on.grids(grids, 0, false); }
 function connect(p) {
   if (!pair || pair.u !== p.u) forget();
   pair = p; saves = box.set("pair", p); why = ""; step = ""; trouble = 0; live = false;
@@ -98,8 +100,8 @@ function took(r, pages) {
     const g = { pages: {} };
     for (const m of pages) { if (r.cells[m]) { g.pages[m] = r.cells[m]; missing.delete(m); } else missing.add(m); }
     for (const [k, [name]] of Object.entries(TABS)) g[k] = r.cells[name] || [];
-    grids = g; cfg = { ...C.readSettings(g.set), url: r.url }; mark = r.mark;
-    box.set("copy", { mark, grids, cfg });
+    hold({ grids: g, url: r.url, mark: r.mark });
+    box.set("copy", { mark, grids, url });
   }
   at = Date.now(); box.set("at", at); live = true; trouble = 0;
   why = pagesNow().some(m => grids.pages[m]) ? "" : "page";
@@ -148,7 +150,7 @@ function start(to) {
   on = to;
   const link = codeIn(location.hash), last = box.get("link"), copy = box.get("copy");
   pair = box.get("pair");
-  if (copy?.grids) { ({ grids, cfg, mark } = copy); at = box.get("at") || 0; }
+  if (copy?.grids) { hold(copy); at = box.get("at") || 0; }
   // the icon carries the link it was made from, so a link counts only the first time
   if (link && trace(link) !== last) { connect(link); box.set("link", trace(link)); }
   if (link && (HOME || !APPLE)) history.replaceState(null, "", location.pathname + location.search);
@@ -160,7 +162,7 @@ function start(to) {
   addEventListener("storage", e => { // another window of this app
     if (!/^budget\.(q\.|pair|copy|at)/.test(e.key || "")) return;
     const c = box.get("copy"), t = box.get("at") || 0; pair = box.get("pair"); load();
-    if (c && c.mark !== mark && t >= at) { ({ grids, cfg, mark } = c); at = t; show(); }
+    if (c && c.mark !== mark && t >= at) { hold(c); at = t; show(); }
     if (!pair) { step = "pair"; forget(); }
     tellQueue();
   });
