@@ -171,16 +171,17 @@ function start(to) {
   setInterval(() => { if (!document.hidden && !busy && Date.now() - tried > (Date.now() - touched < 3 * MIN ? 15e3 : 6e4)) sync(); }, 3e3);
   worker();
 }
-// the page itself is kept on the device; a newer one is fetched quietly and used the next time the app comes to the front
+// the page itself is kept on the device; a newer one is fetched quietly and used at once if nobody has touched the app since
+// it was opened, or else the next time it comes to the front
 function worker() {
   if (!navigator.serviceWorker) return;
-  let fresh = false, seen = Date.now(); const had = !!navigator.serviceWorker.controller;
+  let fresh = false, seen = Date.now(); const had = !!navigator.serviceWorker.controller, opened = touched;
+  const turn = () => { if (!fresh || document.querySelector("dialog[open]")) return false; location.reload(); return true; };
   navigator.serviceWorker.register("sw.js").then(r => document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
-    if (fresh && !document.querySelector("dialog[open]")) return location.reload();
+    if (document.hidden || turn()) return;
     if (Date.now() - seen > 30 * MIN) { seen = Date.now(); r.update().catch(() => {}); }
   })).catch(() => {});
-  navigator.serviceWorker.addEventListener("controllerchange", () => { fresh = had; });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { fresh = had; if (touched === opened) turn(); });
 }
 
 /* ---------- what the screens may ask for ---------- */
