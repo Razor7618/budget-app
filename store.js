@@ -5,6 +5,7 @@ globalThis.Store = (() => {
 "use strict";
 const C = globalThis.Core, MIN = 6e4, LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 const APPLE = "standalone" in navigator, HOME = navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
+const SAFARI = /Version\/\S+ (Mobile\/\S+ )?Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), HERE = location.pathname.replace(/[^/]*$/, ""), VERSION = "e7be2ac211";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const box = {
   get(k) { try { return JSON.parse(localStorage.getItem("budget." + k)); } catch { return null; } },
@@ -13,7 +14,7 @@ const box = {
 };
 
 let on, pair = null, grids = { pages: {} }, cfg = {}, url = "", mark = "", at = 0, live = false, tried = 0; // mark: what the script calls the copy held here
-let why = "", step = "", left = false, busy = false, asked = false, again = false, trouble = 0, prompt = null, saves = true;
+let why = "", step = "", left = false, busy = false, asked = false, again = false, trouble = 0, prompt = null, saves = true, link = null;
 const q = new Map(), missing = new Set(); // q: purchases not in the spreadsheet yet, by tag
 
 /* ---------- the key ---------- */
@@ -24,6 +25,7 @@ function codeIn(text) {
 }
 // enough to know a link again, not enough to use it
 const trace = p => { let h = 2166136261; for (const c of p.k + p.u) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };
+const used = () => box.get("links") || [box.get("link")].filter(Boolean); // the links this device was connected with
 const code = () => `k=${pair.k}&u=${pair.u}`;
 const address = () => (pair.u[0] === "/" ? pair.u : `https://script.google.com/macros/s/${pair.u}/exec`);
 // the settings are read afresh from the cells each time, so a newer page never works with what an older one made of them
@@ -32,7 +34,47 @@ function forget() { grids = { pages: {} }; cfg = {}; url = mark = ""; at = 0; li
 function connect(p) {
   if (!pair || pair.u !== p.u) forget();
   pair = p; saves = box.set("pair", p); why = ""; step = ""; trouble = 0; live = false;
-  navigator.storage?.persist?.().catch(() => {}); // so the phone does not tidy it away
+  box.set("links", [...used().filter(t => t !== trace(p)), trace(p)].slice(-9)); stay(); pack();
+}
+const stay = () => navigator.storage?.persist?.().catch(() => {}); // so the phone does not tidy it away
+
+/* ---------- the icon on an iPhone ---------- */
+// An iPhone gives the icon on the home screen a storage of its own, empty at first and not certain to last. So the icon has to bring the key
+// along. It does so in three ways, any one of which is enough: in the address of the page it is made from, in the start address of a manifest
+// made here, and in a cookie, which Safari copies when the icon is made. The cookie belongs to an address that only the worker on this device
+// answers (sw.js), so it is never sent anywhere.
+const JAR = HERE + "key/";
+function pack() {
+  if (!APPLE) return;
+  const at = location.origin + HERE, from = pair ? "#" + code() : "", pic = n => ({ src: `${at}icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" });
+  history.replaceState(null, "", HERE + from);
+  document.cookie = `budget=${pair ? code() : ""}; path=${JAR}; max-age=${pair ? 604800 : 0}; samesite=strict${location.protocol === "https:" ? "; secure" : ""}`;
+  if (HOME) return;
+  link ||= document.head.appendChild(Object.assign(document.createElement("link"), { rel: "manifest" }));
+  link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify({ name: "能花多少", short_name: "能花多少", lang: "zh-CN", id: at, start_url: at + from, scope: at, display: "standalone", background_color: "#ffd84a", theme_color: "#ffd84a", icons: [pic(192), pic(512)] }));
+}
+// What an iPhone shows between the tap and the page: the field and the mark, at the size of this screen. It is read when the icon is made.
+// Some versions tell the height of the window instead of the screen's, so the common screens are listed by width and density.
+const TALL = { "375@3": 812, "390@3": 844, "393@3": 852, "402@3": 874, "414@2": 896, "420@3": 912, "428@3": 926, "430@3": 932, "440@3": 956 };
+function splash() {
+  const r = devicePixelRatio, w = Math.min(screen.width, screen.height), h = Math.max(TALL[w + "@" + r] || 0, screen.width, screen.height), pic = new Image();
+  pic.onload = () => {
+    const c = document.createElement("canvas"), g = c.getContext("2d"), s = w * r * 0.45;
+    c.width = w * r; c.height = h * r; g.fillStyle = "#ffd84a"; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, (c.width - s) / 2, (c.height - s) / 2, s, s);
+    document.head.append(Object.assign(document.createElement("link"), { rel: "apple-touch-startup-image", href: c.toDataURL() }));
+  };
+  pic.src = "icon-512.png";
+}
+// The key out of that cookie, for an icon whose address came without one. While the worker is still starting, WebKit also asks the network
+// for the page, cookie and all, so this waits until the worker is up.
+async function handed() {
+  const r = await Promise.race([navigator.serviceWorker?.ready, wait(8e3)]);
+  for (let n = 0; r && r.active?.state !== "activated"; n++) { if (n > 60) return null; await wait(50); }
+  if (!r) return null;
+  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: JAR }), done = new Promise(r => { f.onload = r; });
+  document.body.append(f); await Promise.race([done, wait(4e3)]);
+  let p = null; try { p = codeIn(f.contentDocument.cookie); } catch { /* another page answered */ }
+  f.remove(); return p;
 }
 
 /* ---------- what the screens are told ---------- */
@@ -143,25 +185,25 @@ const later = (e, err) => keep({ ...e, err, tries: (e.tries || 0) + 1, next: Dat
 
 /* ---------- keeping up ---------- */
 let touched = Date.now();
-const stays = () => { try { return !!sessionStorage.getItem("budget.stay"); } catch { return false; } };
-// Safari makes the icon from the address of the page, so the key has to be in it before the page loads
-function toHome() { try { sessionStorage.removeItem("budget.stay"); } catch { /* nothing was kept */ } history.replaceState(null, "", location.pathname + "#" + code()); location.reload(); }
 function start(to) {
+  if (top !== self) return;
   on = to;
-  const link = codeIn(location.hash), last = box.get("link"), copy = box.get("copy");
-  pair = box.get("pair");
+  const from = codeIn(location.hash), copy = box.get("copy");
+  pair = box.get("pair"); saves = box.set("links", used()); box.set("link", null);
   if (copy?.grids) { hold(copy); at = box.get("at") || 0; }
-  // the icon carries the link it was made from, so a link counts only the first time
-  if (link && trace(link) !== last) { connect(link); box.set("link", trace(link)); }
-  if (link && (HOME || !APPLE)) history.replaceState(null, "", location.pathname + location.search);
-  if (!pair) step = "pair";
-  else if (APPLE && !HOME && !stays()) { if (!link) return toHome(); step = "home"; }
-  load(); show(); tellQueue(); sync();
+  // an icon brings its link every time. With a key at hand only a new link counts, so that a newer key is not lost to the one in the icon
+  if (from && (!pair || !used().includes(trace(from)))) connect(from);
+  else if (pair) { pack(); if (HOME) stay(); }
+  if (from && !APPLE) history.replaceState(null, "", location.pathname + location.search); // there the installed app shares this storage
+  if (!pair && APPLE && HOME) handed().catch(() => null).then(p => { if (pair) return; if (p) use(p); else { step = "pair"; tell(); } });
+  else if (!pair) step = "pair";
+  load(); show(); tellQueue(); sync(); offer();
+  if (pair && APPLE && !HOME) setTimeout(splash, 1200);
   for (const t of ["pointerdown", "keydown"]) addEventListener(t, () => { touched = Date.now(); }, { passive: true, capture: true });
   addEventListener("online", () => { trouble = 0; if (why === "down") why = ""; sync(true); }); addEventListener("offline", tell);
   addEventListener("storage", e => { // another window of this app
     if (!/^budget\.(q\.|pair|copy|at)/.test(e.key || "")) return;
-    const c = box.get("copy"), t = box.get("at") || 0; pair = box.get("pair"); load();
+    const c = box.get("copy"), t = box.get("at") || 0; pair = box.get("pair"); load(); if (e.key === "budget.pair") pack();
     if (c && c.mark !== mark && t >= at) { hold(c); at = t; show(); }
     if (!pair) { step = "pair"; forget(); }
     tellQueue();
@@ -186,26 +228,39 @@ function worker() {
 
 /* ---------- what the screens may ask for ---------- */
 const copyCode = async b => {
-  const text = `${location.origin}${location.pathname}#${code()}`;
+  const text = `${location.origin}${HERE}#${code()}`;
   try { await navigator.clipboard.writeText(text); if (b) b.textContent = "复制好了"; } catch { globalThis.prompt?.("", text); }
 };
 const acts = {
   copy: copyCode,
-  stay: () => { try { sessionStorage.setItem("budget.stay", "1"); } catch { /* asked again next time */ } step = ""; history.replaceState(null, "", location.pathname + location.search); show(); sync(true); },
-  home: toHome,
   paste: async () => { const p = codeIn(await navigator.clipboard?.readText?.().catch(() => "")); if (p) use(p); else said("剪贴板里没有连接码。先在表格的「连手机或电脑」里点「复制连接码」。"); },
   install: () => prompt?.prompt().then(r => { if (r?.outcome === "accepted") prompt = null; tell(); }).catch(() => {}),
   back: () => { step = ""; tell(); sync(true); },
   leave: b => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = q.size ? `还有 ${q.size} 笔没写进表格，真的断开` : "真的断开"; return; }
     for (const e of [...q.values()]) drop(e.tag);
-    box.set("pair", null); pair = null; why = ""; step = "pair"; left = true; forget(); tellQueue(); },
+    box.set("pair", null); box.set("tip", null); pair = null; why = ""; step = "pair"; left = true; pack(); forget(); tellQueue(); },
 };
 const said = t => { const p = document.getElementById("said"); if (p) p.textContent = t; };
-function use(p) { connect(p); show(); sync(true); }
+function use(p) { connect(p); show(); sync(true); offer(); }
+// the first time in a browser on an iPhone: how to make an app of it
+const offer = () => { if (pair && APPLE && !HOME && !box.get("tip") && box.set("tip", 1)) on.open("install"); };
+// an address that opens in Safari, also from another browser and from the home screen
+const toSafari = t => `<a class="btn" href="x-safari-${location.origin}${HERE}${pair ? "#" + code() : ""}">${t}</a>`;
+const PIC = { share: '<path class="s" d="M12 15V3.5M8 7.3l4-3.8 4 3.8M8 10H6.2a1.7 1.7 0 0 0-1.7 1.7v7a1.7 1.7 0 0 0 1.7 1.7h11.6a1.7 1.7 0 0 0 1.7-1.7v-7a1.7 1.7 0 0 0-1.7-1.7H16"/>', plus: '<rect class="s" x="4" y="4" width="16" height="16" rx="4"/><path class="s" d="M12 8.5v7M8.5 12h7"/>', on: '<rect x="1" y="6" width="22" height="13" rx="6.5" fill="#34c759"/><circle cx="16.5" cy="12.5" r="5" fill="#fff"/>' };
+const one = (t, pic) => `<li><span>${t}</span><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">${PIC[pic]}</svg></li>`;
+// the words as this phone shows them
+const SAY = /^zh/i.test(navigator.language) ? ["共享", "添加到主屏幕", "作为网页 App 打开", "添加"] : ["Share", "Add to Home Screen", "Open as Web App", "Add"];
+const steps = () => (!APPLE || HOME || !pair ? "" : SAFARI
+  ? `<ol class="steps">${one(`点「${SAY[0]}」，没看到就先点「···」`, "share")}${one(`往下找，点「${SAY[1]}」`, "plus")}${(navigator.userAgent.match(/Version\/(\d+)/)[1] < 26 ? one(`点「${SAY[3]}」`, "plus") : one(`打开「${SAY[2]}」<br>再点「${SAY[3]}」`, "on"))}</ol><p class="hint">桌面上旧的图标删掉就行。这一页的网址里有钥匙，别发给别人。</p>`
+  : `<p class="hint">要从 Safari 里装，点开才像 app 一样全屏。</p><div class="duo">${toSafari("去 Safari 里装")}<button type="button" class="btn soft" data-act="store" data-do="copy">复制网址</button></div>`);
 const PASTE = `<button type="button" class="btn" data-act="store" data-do="paste">贴上连接码</button><form><input id="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="或者贴在这里" aria-label="连接码"><button class="btn soft" type="submit">连上</button></form><p id="said" class="red" role="status"></p>`;
+const SCAN = "在电脑上打开你的 Google 表格，点菜单「能花多少」里的「连手机或电脑」，用手机相机扫那个码。";
 const pages = {
-  pair: () => `<h1>${pair ? "重新连一次" : left ? "断开了" : "连上你的表格"}</h1>${left && APPLE && HOME ? "<p>主屏幕上的图标里还有钥匙，把图标也删掉。</p>" : ""}<p>${left ? "要再连的话，" : ""}${HOME && APPLE ? "回到 Safari 里刚才那一页，点「复制连接码」，再回来点下面的按钮。" : "在电脑上打开你的 Google 表格，点菜单「能花多少」里的「连手机或电脑」，用手机相机扫那个码。也可以复制连接码，贴到这里。"}</p>${PASTE}${pair ? '<button type="button" class="btn soft" data-act="store" data-do="back">先不连</button>' : ""}`,
-  home: () => `<h1>放到主屏幕</h1><ol><li>点 Safari 的「分享」。没看到的话，先点「···」。</li><li>往下找到「添加到主屏幕」，点「添加」。</li><li>从主屏幕打开「能花多少」。它要是问你要连接码，就回来点下面这个按钮，再到那边贴上。</li></ol><div class="duo"><button type="button" class="btn soft" data-act="store" data-do="copy">复制连接码</button><button type="button" class="btn soft" data-act="store" data-do="stay">先在 Safari 里用</button></div><p>这一页的网址里有你的钥匙，别发给别人。放好以后可以把这一页关掉。</p>`,
+  pair() {
+    const icon = APPLE && HOME, bare = icon && !pair && !left, head = pair ? "重新连一次" : left ? "断开了" : icon ? "这个图标没带钥匙" : "连上你的表格";
+    const text = bare ? "去 Safari 里重新装一次，以后点开就是数字。" : left && icon ? "主屏幕上的图标里还有钥匙，把图标也删掉。" : (left ? "要再连的话，" : "") + SCAN + (icon ? "扫完照那一页再装一次。" : "") + "也可以把连接码贴到这里。";
+    return `<h1>${head}</h1><p>${text}</p>${bare ? toSafari("去 Safari 里装") + `<details><summary>或者贴上连接码</summary>${PASTE}</details>` : PASTE}${pair ? '<button type="button" class="btn soft" data-act="store" data-do="back">先不连</button>' : ""}<p class="as">${HOME ? "从图标打开" : "在浏览器里"}，${saves ? "能" : "不能"}存东西，版本 ${VERSION.slice(0, 5)}</p>`;
+  },
 };
 
 return {
@@ -216,8 +271,8 @@ return {
   edit: (old, e) => want({ ...e, op: q.get(e.tag)?.op === "add" ? "add" : "put", from: old.page }),
   undo: e => want({ ...e, op: "del", at: Date.now() }),
   lacks: p => missing.has(p),
-  settings: () => `<div class="set">${saves ? "" : '<p class="red">这个浏览器不让存东西，关掉以后就要重新连。</p>'}<div class="duo">${prompt ? '<button type="button" class="btn" data-act="store" data-do="install">装成 app</button>' : APPLE && !HOME ? '<button type="button" class="btn" data-act="store" data-do="home">放到主屏幕</button>' : ""}<button type="button" class="btn soft" data-act="store" data-do="copy">复制连接码</button><button type="button" class="btn warn" data-act="store" data-do="leave">断开这台设备</button></div></div>`,
-  do: (name, b) => acts[name]?.(b),
+  settings: () => `<div class="set">${saves ? "" : '<p class="red">这个浏览器不让存东西，关掉以后就要重新连。</p>'}<div class="duo">${prompt ? '<button type="button" class="btn" data-act="store" data-do="install">装成 app</button>' : steps() ? '<button type="button" class="btn" data-act="install">装成 app</button>' : ""}<button type="button" class="btn soft" data-act="store" data-do="copy">复制连接码</button><button type="button" class="btn warn" data-act="store" data-do="leave">断开这台设备</button></div></div>`,
+  do: (name, b) => acts[name]?.(b), steps,
   setup: st => pages[st.why]?.() || "",
   submit: form => { const p = codeIn(form.querySelector("#code")?.value); if (p) use(p); else said("这不是连接码。它里面有 k= 和 u= 两段。"); },
 };

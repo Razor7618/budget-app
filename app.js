@@ -43,7 +43,7 @@ function sums() {
   return `<ul class="sums">${li.join("")}</ul>${c.upTo ? `<p class="as${C.between(c.upTo, today()) > 7 ? " old" : ""}">更新到 ${md(c.upTo)}</p>` : ""}`;
 }
 function home() {
-  const c = S?.cur, quiet = { off: "离线", wait: Q.length + " 笔等同步" }[ST.s], pill = quiet ? `<button type="button" class="pill" data-act="sync">${quiet}</button>` : "";
+  const c = S?.cur, quiet = { off: "离线", wait: Q.length + " 笔等同步" }[ST.s], pill = quiet || Store.steps?.() ? `<button type="button" class="pill" data-act="${quiet ? "sync" : "install"}">${quiet || "装成 app"}</button>` : "";
   if (!c) return `${pill}<div class="top"><p class="lab">还能刷</p>${figure("$—")}${ST.s === "bad" ? "" : '<p class="sub">正在读你的表格</p>'}${trouble()}</div>`;
   const over = c.left < 0;
   return `${pill}<div class="top"><p class="lab">${mon(c.month)}${over ? "超了" : "还能刷"}</p>${figure(usd(Math.abs(c.left)), over)}
@@ -77,6 +77,7 @@ const panels = {
       + (li ? `<h3>每月 5 号左右存</h3><ul class="rows">${li}</ul>` : ""), (CFG.links || []).map(l => out(l.url, "改计划")).join("")];
   },
   device: () => ["这台设备", Store.settings?.() || "", ""],
+  install: () => ["装成 app", Store.steps?.() || "", ""],
 };
 function show(which) { panel = which; move = null; drawn.info = null; fill(); if (!$("info").open) $("info").showModal(); }
 function fill() {
@@ -178,7 +179,7 @@ function save() {
 /* ---------- taps and keys ---------- */
 const acts = {
   add: () => openForm(), close: b => b.closest("dialog").close(), save, how: () => more($("f-more").hidden), sync: () => Store.refresh(true), fix: () => Store.fix(ST.why),
-  list: () => { pick = ""; show("list"); }, card: b => { pick = b.dataset.id; show("list"); }, plan: () => show("plan"), device: () => show("device"),
+  list: () => { pick = ""; show("list"); }, card: b => { pick = b.dataset.id; show("list"); }, plan: () => show("plan"), device: () => show("device"), install: () => show("install"),
   move: b => { move = b.getAttribute("aria-expanded") === "true" ? "" : b.dataset.on; fill(); },
   row: b => { const r = S.recent.find(x => x.tag === b.dataset.id); if (r) { $("info").close(); openForm(r); } },
   del: b => { if (b.dataset.sure) { const r = form.old; $("add").close(); Store.undo(r); draw(); toast("删掉了"); } else { b.dataset.sure = 1; b.textContent = "真的删掉"; } },
@@ -214,6 +215,7 @@ function start(st) {
     grids: g => { G = g; soon(); if (st?.form) { const f = st.form; st = null; setTimeout(() => { if (S) openForm(f); }, 50); } else if (location.hash === "#add") { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => S && openForm(), 50); } },
     queue: q => { Q = q; soon(); },
     state: s => { ST = s; soon(); },
+    open: show,
   });
 }
 const hot = window.claude?.hot;

@@ -80,7 +80,11 @@ h3:first-child{padding-top:2px}
 .rows dl div{display:flex;justify-content:space-between;gap:12px}
 .none{padding:10px 0 20px;color:var(--mute)}
 .duo{display:flex;flex-wrap:wrap;gap:10px}
-.set p{color:var(--mute);margin-bottom:12px}
+.set p,.hint{color:var(--mute);margin-bottom:12px}
+.steps{counter-reset:n;margin-bottom:12px}
+.steps li{counter-increment:n;display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:14px;align-items:center;min-height:60px;font-size:18px;font-weight:700;line-height:1.35}
+.steps li+li{border-top:1px solid var(--line)}
+.steps li::before{content:counter(n);color:var(--mute);font-weight:800}
 
 /* ---- log a purchase ---- */
 .amt{display:flex;align-items:baseline;gap:2px;font-weight:800;font-size:64px;line-height:1.1;letter-spacing:-.04em;padding:0 20px 6px;flex:none}
@@ -120,8 +124,12 @@ h3:first-child{padding-top:2px}
 .empty h1{font-size:32px;font-weight:800;line-height:1.15}
 .empty ol{list-style:decimal;padding-inline-start:1.4em;display:grid;gap:10px;font-weight:600}.empty li::marker{font-weight:800}
 .empty form{width:100%;display:grid;gap:12px}
+.empty details{width:100%}.empty summary{min-height:44px;padding-block:9px;font-weight:700;cursor:pointer}.empty details>.btn{margin-block:6px 12px}
 .empty input{width:100%;min-height:52px;border-radius:14px;border:0;background:var(--bg);color:var(--ink);padding:0 14px}
 .empty .btn.soft{background:var(--veil);color:var(--on)}
+
+/* ---- opened from the home screen: no zooming, no selecting, like any other app ---- */
+@media(display-mode:standalone){html{touch-action:pan-x pan-y}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{-webkit-user-select:text;user-select:text}}
 
 @media(min-width:700px){
  dialog{margin:auto;border-radius:22px}
