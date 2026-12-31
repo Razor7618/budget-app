@@ -5,7 +5,7 @@ globalThis.Store = (() => {
 "use strict";
 const C = globalThis.Core, MIN = 6e4, LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 const APPLE = "standalone" in navigator, HOME = navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
-const SAFARI = /Version\/\S+ (Mobile\/\S+ )?Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), HERE = location.pathname.replace(/[^/]*$/, ""), VERSION = "e7be2ac211";
+const SAFARI = /Version\/\S+ (Mobile\/\S+ )?Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), HERE = location.pathname.replace(/[^/]*$/, ""), VERSION = "930e7f3a61";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const box = {
   get(k) { try { return JSON.parse(localStorage.getItem("budget." + k)); } catch { return null; } },
@@ -126,8 +126,7 @@ function pretend(pages, w, date) {
 }
 
 /* ---------- talking to the spreadsheet ---------- */
-const period = () => C.periodOf(C.dayKey(), cfg.rules).month;
-const pagesNow = () => { const now = period(); return [...new Set([now, C.addMonths(now, -1), C.pageFor(C.dayKey(), "", cfg.rules)])]; };
+const pagesNow = () => C.pagesFor(C.dayKey(), cfg.rules);
 const TABS = { plan: ["月度预算", 200, 17], debts: ["欠款分期", 120, 12], set: ["手机设置", 20, 2] };
 async function ask(body) {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 4e4);

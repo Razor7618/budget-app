@@ -26,13 +26,33 @@ const addDays = (k, n) => { const [y, m, d] = cut(k); return dayKey(new Date(y, 
 const addMonths = (k, n) => { const [y, m] = cut(k); const t = y * 12 + m - 1 + n; return Math.floor(t / 12) + "-" + pad(t % 12 + 1); };
 
 /* ---------- which month's page ---------- */
-// rules.last: last day of a period (24). A purchase on that day already counts for the next one.
-// rules.cards: {card: day}, cards whose statement closes on another day; before that day a purchase still belongs to the month before.
+// rules.last: the last day of a month's budget (24), on which the cards' statements close too.
+// rules.cards: {name: day}, cards whose statement closes on another day.
+// What is bought on the closing day itself is posted a day later, so it goes on the next statement. A statement fills the page whose
+// own last day is nearest: one that closes on the 5th the page of the month before, one of the 18th or the 25th the page of that month.
 const RULES = { last: 24, cards: {} };
+const flat = s => String(s || "").toLowerCase().replace(/\s+/g, "");
+// a card's own closing day, or null; "Blue" is enough for "Bank Blue"
+function ownDay(card, rules) {
+  const c = flat(card), all = Object.entries(rules?.cards || {}), find = is => all.find(([k]) => is(flat(k)));
+  const hit = c && (find(k => k === c) || find(k => c.includes(k)) || find(k => k.includes(c)));
+  return hit && hit[1] !== (rules.last ?? RULES.last) ? hit[1] : null;
+}
+const onDay = (month, d) => { const [y, m] = cut(month); return month + "-" + pad(Math.min(d, new Date(y, m, 0).getDate())); };
+const nearest = (d, last) => (d < last - 15 ? -1 : d > last + 15 ? 1 : 0); // from the month a statement closes in to the page it fills
 function pageFor(date, card, rules) {
-  const r = { ...RULES, ...rules }, [, , d] = cut(date), month = date.slice(0, 7), own = r.cards?.[card];
-  if (own) return d < own ? addMonths(month, -1) : month;
-  return d >= r.last ? addMonths(month, 1) : month;
+  const last = rules?.last ?? RULES.last, d = ownDay(card, rules) ?? last, month = date.slice(0, 7);
+  return addMonths(month, (date >= onDay(month, d) ? 1 : 0) + nearest(d, last));
+}
+// the statement of this card that fills this page: its first and last day, and the day it closes
+function statement(page, card, rules) {
+  const last = rules?.last ?? RULES.last, d = ownDay(card, rules) ?? last, month = addMonths(page, -nearest(d, last)), closes = onDay(month, d);
+  return { from: onDay(addMonths(month, -1), d), to: addDays(closes, -1), closes };
+}
+// the pages to read: this period, the one before, and every page that a purchase made today would go to
+function pagesFor(today, rules) {
+  const now = periodOf(today, rules).month;
+  return [...new Set([now, addMonths(now, -1), ...["", ...Object.keys(rules?.cards || {})].map(c => pageFor(today, c, rules))])];
 }
 // the period today is in, and its first and last day
 function periodOf(date, rules) {
@@ -218,7 +238,7 @@ function readSettings(g) {
   if (!Array.isArray(g) || !g.length) return {};
   const v = t => { const r = row(g, starts(t)); return r < 0 ? "" : at(g, r, 1); }, list = t => v(t).split(/[、,，;；\n]+/).map(x => x.trim()).filter(Boolean);
   const last = Number(v("每期最后一天")), cards = {};
-  for (const x of list("自己出账的卡")) { const m = x.match(/^(.+?)\s*(\d{1,2})\s*[号日]?$/); if (m && m[2] > 1 && m[2] < 29) cards[m[1]] = Number(m[2]); }
+  for (const x of list("自己出账的卡")) { const m = x.match(/^(.+?)\s*(\d{1,2})\s*[号日]?$/); if (m && m[2] > 0 && m[2] < 32) cards[m[1]] = Number(m[2]); }
   const url = v("改计划的网页");
   return { rules: { last: last > 0 && last < 29 ? last : RULES.last, cards }, who: list("还能算给谁"), wage: list("算工资的收入"), links: /^https:\/\//.test(url) ? [{ name: "每月能花多少", url }] : [] };
 }
@@ -259,8 +279,8 @@ function build(grids, cfg = {}, waiting = [], today = dayKey()) {
     const sum = (a, page, on) => a.filter(x => x.page === page && on.includes(x.card) && x.who !== "排除").reduce((t, x) => t + x.amt, 0);
     const extra = (page, on) => sum(wait, page, on) - sum(gone, page, on);
     const spent = cents((cur.spent ?? 0) + extra(month, cur.cards)), left = cents((cur.cap ?? 0) - spent);
-    // what is on each card: a card with its own statement day may still be filling the statement of the month before
-    const by = cur.cards.map(card => { const p = cfg.rules?.cards?.[card] ? pageFor(today, card, cfg.rules) : month, page = pages[p] ? p : month; return { card, page, amt: cents((pages[page].on[card] ?? 0) + extra(page, [card])) }; }).filter(x => x.amt);
+    // what is on each card's statement of today; one that closes on another day may fill the page before or after this one
+    const by = cur.cards.map(card => { const page = ownDay(card, cfg.rules) ? pageFor(today, card, cfg.rules) : month; return { card, page, ...statement(page, card, cfg.rules), amt: cents((pages[page]?.on[card] ?? 0) + extra(page, [card])) }; }).filter(x => x.amt);
     const pay = cur.pay.filter(x => cfg.wage?.some(w => x.name.startsWith(w)));
     const wage = pay.length ? { amt: cents(pay.reduce((t, x) => t + x.amt, 0)), tax: (pay.filter(x => x.amt).map(x => x.note).join(" ").match(/税[前后]/) || [""])[0] } : null;
     // days left as the page counts them: from the day after the figures were last brought up to date, but never before today
@@ -276,7 +296,7 @@ function build(grids, cfg = {}, waiting = [], today = dayKey()) {
   return out;
 }
 
-const Core = { money, cents, dayKey, isDay, isMonth, serial, between, addDays, addMonths, pageFor, periodOf, spanOf, readMonth, readPlan, readDebts,
+const Core = { money, cents, dayKey, isDay, isMonth, serial, between, addDays, addMonths, ownDay, pageFor, pagesFor, statement, periodOf, spanOf, readMonth, readPlan, readDebts,
   readSettings, tagIn, newTag, markIn, noteOf, cellsOf, EMPTY, same, share, build, bare };
 if (typeof module !== "undefined" && module.exports) module.exports = Core; else root.Core = Core;
 })(globalThis);

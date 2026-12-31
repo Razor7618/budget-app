@@ -35,10 +35,10 @@ function near() {
       return `<p class="due"><span>${d.unsure ? `看看 ${name} 还了没` : `${n < 0 ? `过了 ${-n} 天` : ["今天要还", "明天要还", "后天要还", "3 天后要还"][n]} ${name}`}</span><b class="n">${usd(d.pay)}</b></p>`;
     }).join("");
 }
-// the wages, and every card that was used; a card with its own statement day may still count for the month before
+// the wages, and every card that was used, with the day its statement closes
 function sums() {
   const c = S.cur, line = (name, small, n) => `<span>${esc(name)}${small ? ` <small>${small}</small>` : ""}</span><b class="n">${usd(n)}</b>`;
-  const li = c.by.map(x => `<li><button type="button" data-act="card" data-id="${esc(x.card)}">${line(x.card, x.page === S.month ? "" : "算 " + mon(x.page), x.amt)}</button></li>`);
+  const li = c.by.map(x => `<li><button type="button" data-act="card" data-id="${esc(x.card)}">${line(x.card, md(x.closes) + " 出账", x.amt)}</button></li>`);
   if (c.wage) li.unshift(`<li><div>${line("工资", c.wage.tax, c.wage.amt)}</div></li>`);
   return `<ul class="sums">${li.join("")}</ul>${c.upTo ? `<p class="as${C.between(c.upTo, today()) > 7 ? " old" : ""}">更新到 ${md(c.upTo)}</p>` : ""}`;
 }
@@ -62,7 +62,7 @@ const panels = {
       const inner = `<time>${d}</time><span><b>${esc(C.bare(r.name || "") || "没写商户")}</b>${small ? `<small>${small}</small>` : ""}</span><span class="n">${exact(r.amt)}</span>`, c = `item log${r.who === "排除" ? " not" : ""}${r.waiting ? " wait" : ""}`;
       return `<li>${r.tag ? `<button type="button" class="${c}" data-act="row" data-id="${esc(r.tag)}">${inner}</button>` : `<div class="${c}">${inner}</div>`}</li>`;
     }).join("");
-    return [one ? `${esc(one.card)} ${one.page === S.month ? "" : mon(one.page)}刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>', out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
+    return [one ? `${esc(one.card)} 刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", (one ? `<p class="hint">${md(one.from)} 到 ${md(one.to)} 刷的，${md(one.closes)} 出账${one.page === S.month ? "" : `，算 ${mon(one.page)}的额度`}。</p>` : "") + (li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>'), out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
   },
   plan() {
     const P = S?.plan, t = today(), runs = [];
