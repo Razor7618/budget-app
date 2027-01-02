@@ -281,9 +281,10 @@ function build(grids, cfg = {}, waiting = [], today = dayKey()) {
     const sum = (a, page, on) => a.filter(x => x.page === page && on.includes(x.card) && x.who !== "排除").reduce((t, x) => t + x.amt, 0);
     const extra = (page, on) => sum(wait, page, on) - sum(gone, page, on);
     const spent = cents((cur.spent ?? 0) + extra(month, cur.cards)), left = cents((cur.cap ?? 0) - spent);
-    // what each card has on this period's page, the same purchases that 还能刷 counts; one that closes early in the month has nothing
-    // here until its statement of last month has closed
-    const by = cur.cards.map(card => ({ card, page: month, ...statement(month, card, cfg.rules), amt: cents((cur.on[card] ?? 0) + extra(month, [card])) })).filter(x => x.amt);
+    // every card that was used: what it has on this page, which adds up to what the limit has lost, and then what is on its statement
+    // of today where that one fills another month's page. So a purchase always shows on its card at once.
+    const used = (card, page) => ({ card, page, ...statement(page, card, cfg.rules), amt: cents((pages[page]?.on[card] ?? 0) + extra(page, [card])) });
+    const by = [...cur.cards.map(c => used(c, month)), ...cur.cards.map(c => used(c, pageFor(today, c, cfg.rules))).filter(x => x.page !== month)].filter(x => x.amt);
     // the wages: only what is really earned. A row whose note says 还是估计 is the budget's guess, for work not done yet, and counts as
     // nothing; a note that starts with 实收 means it has been paid. Last month's wages stay until all of them are.
     const wages = payMonths(today).map(m => {

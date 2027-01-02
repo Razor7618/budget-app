@@ -14,7 +14,7 @@ const whose = () => [["我", "算我的"], ["AA÷2", "两人平分"], ["AA÷3", 
 const keep = { get(k) { try { return localStorage.getItem("budget." + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("budget." + k, v); } catch { /* a private window keeps nothing */ } } };
 
 let G = null, CFG = {}, Q = [], ST = { s: "busy" }, S = null;
-let form = null, panel = "", pick = "", move = null, drawn = {}, timer = 0, lastDay = today(); // pick: the card, or the month of the wages, that is open; move: the day whose accounts are open in the plan
+let form = null, panel = "", pick = "", move = null, drawn = {}, timer = 0, lastDay = today(); // pick: the card with its page, or the month of the wages, that is open; move: the day whose accounts are open in the plan
 const wide = () => matchMedia("(min-width:700px)").matches;
 
 /* ---------- the one screen ---------- */
@@ -38,7 +38,7 @@ function near() {
 // what is really earned, by month, and every card that was used, with the day its statement closes
 function sums() {
   const c = S.cur, line = (act, id, name, small, n) => `<li><button type="button" data-act="${act}" data-id="${esc(id)}"><span>${esc(name)}${small}</span><b class="n">${usd(n)}</b></button></li>`;
-  const li = [...c.wages.map(w => line("wage", w.month, mon(w.month) + "赚了", "", w.amt)), ...c.by.map(x => line("card", x.card, x.card, ` <small>${md(x.closes)} 出账</small>`, x.amt))];
+  const li = [...c.wages.map(w => line("wage", w.month, mon(w.month) + "赚了", "", w.amt)), ...c.by.map(x => line("card", x.card + x.page, x.card, ` <small>${md(x.closes)} 出账${x.page === S.month ? "" : "，算 " + mon(x.page)}</small>`, x.amt))];
   return `<ul class="sums">${li.join("")}</ul>${c.upTo ? `<p class="as${C.between(c.upTo, today()) > 7 ? " old" : ""}">更新到 ${md(c.upTo)}</p>` : ""}`;
 }
 function home() {
@@ -56,12 +56,12 @@ const out = (url, t) => (/^https:\/\//.test(url || "") ? `<a class="btn soft" hr
 const panels = {
   list() {
     let day = "";
-    const one = S?.cur?.by.find(x => x.card === pick), all = (S?.recent || []).filter(r => (one ? r.card === one.card && r.page === one.page : r.page === S.month || r.tag)), li = all.map(r => {
+    const one = S?.cur?.by.find(x => x.card + x.page === pick), all = (S?.recent || []).filter(r => (one ? r.card === one.card && r.page === one.page : r.page === S.month || r.tag)), li = all.map(r => {
       const small = r.waiting ? ERR[r.err] || "等同步" : r.page !== S.month && !one ? "算 " + mon(r.page) : "", d = r.date === day ? "" : md(day = r.date);
       const inner = `<time>${d}</time><span><b>${esc(C.bare(r.name || "") || "没写商户")}</b>${small ? `<small>${small}</small>` : ""}</span><span class="n">${exact(r.amt)}</span>`, c = `item log${r.who === "排除" ? " not" : ""}${r.waiting ? " wait" : ""}`;
       return `<li>${r.tag ? `<button type="button" class="${c}" data-act="row" data-id="${esc(r.tag)}">${inner}</button>` : `<div class="${c}">${inner}</div>`}</li>`;
     }).join("");
-    return [one ? `${esc(one.card)} 刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", (one ? `<p class="hint">${md(one.from)} 到 ${md(one.to)} 刷的，${md(one.closes)} 出账。</p>` : "") + (li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>'), out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
+    return [one ? `${esc(one.card)} 刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", (one ? `<p class="hint">${md(one.from)} 到 ${md(one.to)} 刷的，${md(one.closes)} 出账${one.page === S.month ? "" : `，算 ${mon(one.page)}的额度`}。</p>` : "") + (li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>'), out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
   },
   wage() {
     const w = S?.cur?.wages.find(x => x.month === pick), li = (w?.jobs || []).filter(x => x.amt).map(x => `<li class="item job"><span><b>${esc(x.name)}</b><small>${x.paid ? "已到账" : (x.tax ? x.tax + "，" : "") + "还没到账"}</small></span><span class="n">${exact(x.amt)}</span></li>`).join("");

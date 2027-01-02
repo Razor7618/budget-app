@@ -5,7 +5,7 @@ globalThis.Store = (() => {
 "use strict";
 const C = globalThis.Core, MIN = 6e4, LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 const APPLE = "standalone" in navigator, HOME = navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
-const SAFARI = /Version\/\S+ (Mobile\/\S+ )?Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), HERE = location.pathname.replace(/[^/]*$/, ""), VERSION = "a9d36ea5ca";
+const SAFARI = /Version\/\S+ (Mobile\/\S+ )?Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), HERE = location.pathname.replace(/[^/]*$/, ""), VERSION = "04cc42efad";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const box = {
   get(k) { try { return JSON.parse(localStorage.getItem("budget." + k)); } catch { return null; } },
