@@ -38,9 +38,10 @@ svg .s{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-
 .due{display:flex;justify-content:space-between;gap:14px}
 .due+.due{margin-top:8px}
 .sums li{border-top:1.5px solid var(--veil)}
-.sums li>*{display:flex;align-items:baseline;justify-content:space-between;gap:14px;width:100%;padding:9px 0;font-size:18px;line-height:1.45;text-align:start}
+.sums button{display:flex;align-items:baseline;gap:10px;width:100%;padding:9px 0;font-size:18px;line-height:1.45;text-align:start}
 .sums span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sums b{font-weight:800}
+.sums b{font-weight:800;margin-inline-start:auto}
+.sums button::after{content:"";flex:none;align-self:center;width:8px;height:8px;border:solid var(--dim);border-width:2px 2px 0 0;transform:rotate(45deg);margin-inline:-2px 3px}
 .sums small,.as{font-size:14px;font-weight:600;color:var(--dim)}
 .sums small{margin-inline-start:4px}
 .as{text-align:end}.as.old{color:var(--over)}
@@ -49,7 +50,7 @@ svg .s{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-
 footer{display:grid;grid-template-columns:1fr 1fr;gap:4px 0}
 footer .btn{grid-column:1/-1;min-height:64px;border-radius:20px;font-size:20px;font-weight:800}
 .txt{min-height:52px;font-weight:700}
-@media(max-height:700px){#app,#now{gap:16px}.big{font-size:min(calc(100cqi / var(--w)),46cqi,28dvh)}.due,.note{margin-top:12px}.sums li>*{padding:6px 0}.txt{min-height:44px}}
+@media(max-height:700px){#app,#now{gap:16px}.big{font-size:min(calc(100cqi / var(--w)),46cqi,28dvh)}.due,.note{margin-top:12px}.sums button{padding:6px 0}.txt{min-height:44px}}
 
 /* ---- what opens over it ---- */
 dialog{border:0;padding:0;color:var(--ink);background:var(--bg);width:100%;max-width:520px;margin:auto auto 0;border-radius:22px 22px 0 0;max-height:calc(100dvh - var(--top) - 8px);overflow:hidden}
@@ -67,9 +68,10 @@ h3:first-child{padding-top:2px}
 .rows>li+li{border-top:1px solid var(--line)}
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 10px;align-items:center;width:100%;min-height:54px;text-align:start}
 .item.log{grid-template-columns:52px minmax(0,1fr) auto}
+.item.job{grid-template-columns:minmax(0,1fr) auto}
 .item time{font-weight:700;font-variant-numeric:tabular-nums}
 .item.log time{color:var(--mute);font-weight:600}
-.item:not(.log,:has(svg)){padding-inline-end:15px}
+.item:not(.log,.job,:has(svg)){padding-inline-end:15px}
 .item svg{color:var(--mute);margin-inline-end:-3px}.item[aria-expanded=true] svg{transform:rotate(180deg)}
 .item b{font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item small{font-size:14px;color:var(--mute);display:block;line-height:1.3}
@@ -114,7 +116,7 @@ h3:first-child{padding-top:2px}
 #f-go{flex:1;background:var(--y);color:var(--on-y)}
 #f-go:disabled{background:var(--card);color:var(--mute)}
 
-#toast{position:fixed;z-index:9;inset:auto 0 calc(var(--bottom) + 160px);display:flex;justify-content:center;padding-inline:16px;pointer-events:none}
+#toast{position:fixed;z-index:9;inset:calc(var(--top) + 10px) 0 auto;display:flex;justify-content:center;padding-inline:16px;pointer-events:none}
 #toast p{pointer-events:auto;background:var(--on);color:var(--field);border-radius:16px;padding:6px 8px 6px 18px;min-height:52px;display:flex;align-items:center;gap:14px;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:100%}
 #toast p:not(:has(button)){padding-inline-end:18px}
 #toast button{min-height:44px;padding:0 12px;border-radius:12px;font-weight:800;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}

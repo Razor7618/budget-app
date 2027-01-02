@@ -49,10 +49,12 @@ function statement(page, card, rules) {
   const last = rules?.last ?? RULES.last, d = ownDay(card, rules) ?? last, month = addMonths(page, -nearest(d, last)), closes = onDay(month, d);
   return { from: onDay(addMonths(month, -1), d), to: addDays(closes, -1), closes };
 }
-// the pages to read: this period, the one before, and every page that a purchase made today would go to
+// wages go by the calendar, not by the budget's period: the months to show are this one and, while its pay may still be on the way, the last
+const payMonths = today => { const m = today.slice(0, 7); return Number(today.slice(8)) <= 10 ? [addMonths(m, -1), m] : [m]; };
+// the pages to read: this period, the one before, the months of the wages, and every page that a purchase made today would go to
 function pagesFor(today, rules) {
   const now = periodOf(today, rules).month;
-  return [...new Set([now, addMonths(now, -1), ...["", ...Object.keys(rules?.cards || {})].map(c => pageFor(today, c, rules))])];
+  return [...new Set([now, addMonths(now, -1), ...payMonths(today), ...["", ...Object.keys(rules?.cards || {})].map(c => pageFor(today, c, rules))])];
 }
 // the period today is in, and its first and last day
 function periodOf(date, rules) {
@@ -279,13 +281,18 @@ function build(grids, cfg = {}, waiting = [], today = dayKey()) {
     const sum = (a, page, on) => a.filter(x => x.page === page && on.includes(x.card) && x.who !== "排除").reduce((t, x) => t + x.amt, 0);
     const extra = (page, on) => sum(wait, page, on) - sum(gone, page, on);
     const spent = cents((cur.spent ?? 0) + extra(month, cur.cards)), left = cents((cur.cap ?? 0) - spent);
-    // what is on each card's statement of today; one that closes on another day may fill the page before or after this one
-    const by = cur.cards.map(card => { const page = ownDay(card, cfg.rules) ? pageFor(today, card, cfg.rules) : month; return { card, page, ...statement(page, card, cfg.rules), amt: cents((pages[page]?.on[card] ?? 0) + extra(page, [card])) }; }).filter(x => x.amt);
-    const pay = cur.pay.filter(x => cfg.wage?.some(w => x.name.startsWith(w)));
-    const wage = pay.length ? { amt: cents(pay.reduce((t, x) => t + x.amt, 0)), tax: (pay.filter(x => x.amt).map(x => x.note).join(" ").match(/税[前后]/) || [""])[0] } : null;
+    // what each card has on this period's page, the same purchases that 还能刷 counts; one that closes early in the month has nothing
+    // here until its statement of last month has closed
+    const by = cur.cards.map(card => ({ card, page: month, ...statement(month, card, cfg.rules), amt: cents((cur.on[card] ?? 0) + extra(month, [card])) })).filter(x => x.amt);
+    // the wages: only what is really earned. A row whose note says 还是估计 is the budget's guess, for work not done yet, and counts as
+    // nothing; a note that starts with 实收 means it has been paid. Last month's wages stay until all of them are.
+    const wages = payMonths(today).map(m => {
+      const jobs = (pages[m]?.pay || []).filter(x => cfg.wage?.some(w => x.name.startsWith(w))).map(x => ({ name: x.name, amt: x.note.includes("还是估计") ? 0 : x.amt, paid: x.note.startsWith("实收"), tax: (x.note.match(/税[前后]/) || [""])[0] }));
+      return { month: m, jobs, amt: cents(jobs.reduce((t, x) => t + x.amt, 0)) };
+    }).filter(w => w.jobs.length && (w.month === today.slice(0, 7) || w.jobs.some(x => x.amt && !x.paid)));
     // days left as the page counts them: from the day after the figures were last brought up to date, but never before today
     const y = addDays(today, -1), base = cur.upTo && cur.upTo > y ? cur.upTo : y, days = Math.max(0, between(base < s ? addDays(s, -1) : base, e));
-    out.cur = { month, start: s, end: e, cap: cur.cap ?? 0, spent, left, days, perDay: days && left > 0 ? left / days : 0, upTo: cur.upTo, by, wage,
+    out.cur = { month, start: s, end: e, cap: cur.cap ?? 0, spent, left, days, perDay: days && left > 0 ? left / days : 0, upTo: cur.upTo, by, wages,
       gone: Math.min(1, Math.max(0, between(s, today) + 1) / (between(s, e) + 1)), income: cur.income };
   }
   const all = Object.values(pages).flatMap(p => p.rows).filter(r => r.date && !off.has(r.tag));

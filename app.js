@@ -1,6 +1,6 @@
 /* The screens. Data comes from Store (store.js) as spreadsheet cells, Core turns it into figures, this file draws them.
-   One screen: what is left this month, the wages, what is on each card, and a button to log a purchase. The purchases, the
-   plan and the choices that rarely change open on a tap. Everything else, and every explanation, stays in the spreadsheet. */
+   One screen: what is left this month, what is really earned, what is on each card, and a button to log a purchase. The purchases,
+   the plan and the choices that rarely change open on a tap. Everything else, and every explanation, stays in the spreadsheet. */
 {
 "use strict";
 const C = Core, $ = id => document.getElementById(id);
@@ -14,7 +14,7 @@ const whose = () => [["我", "算我的"], ["AA÷2", "两人平分"], ["AA÷3", 
 const keep = { get(k) { try { return localStorage.getItem("budget." + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("budget." + k, v); } catch { /* a private window keeps nothing */ } } };
 
 let G = null, CFG = {}, Q = [], ST = { s: "busy" }, S = null;
-let form = null, panel = "", pick = "", move = null, drawn = {}, timer = 0, lastDay = today(); // pick: the card whose purchases are open; move: the day whose accounts are open in the plan
+let form = null, panel = "", pick = "", move = null, drawn = {}, timer = 0, lastDay = today(); // pick: the card, or the month of the wages, that is open; move: the day whose accounts are open in the plan
 const wide = () => matchMedia("(min-width:700px)").matches;
 
 /* ---------- the one screen ---------- */
@@ -35,11 +35,10 @@ function near() {
       return `<p class="due"><span>${d.unsure ? `看看 ${name} 还了没` : `${n < 0 ? `过了 ${-n} 天` : ["今天要还", "明天要还", "后天要还", "3 天后要还"][n]} ${name}`}</span><b class="n">${usd(d.pay)}</b></p>`;
     }).join("");
 }
-// the wages, and every card that was used, with the day its statement closes
+// what is really earned, by month, and every card that was used, with the day its statement closes
 function sums() {
-  const c = S.cur, line = (name, small, n) => `<span>${esc(name)}${small ? ` <small>${small}</small>` : ""}</span><b class="n">${usd(n)}</b>`;
-  const li = c.by.map(x => `<li><button type="button" data-act="card" data-id="${esc(x.card)}">${line(x.card, md(x.closes) + " 出账", x.amt)}</button></li>`);
-  if (c.wage) li.unshift(`<li><div>${line("工资", c.wage.tax, c.wage.amt)}</div></li>`);
+  const c = S.cur, line = (act, id, name, small, n) => `<li><button type="button" data-act="${act}" data-id="${esc(id)}"><span>${esc(name)}${small}</span><b class="n">${usd(n)}</b></button></li>`;
+  const li = [...c.wages.map(w => line("wage", w.month, mon(w.month) + "赚了", "", w.amt)), ...c.by.map(x => line("card", x.card, x.card, ` <small>${md(x.closes)} 出账</small>`, x.amt))];
   return `<ul class="sums">${li.join("")}</ul>${c.upTo ? `<p class="as${C.between(c.upTo, today()) > 7 ? " old" : ""}">更新到 ${md(c.upTo)}</p>` : ""}`;
 }
 function home() {
@@ -62,7 +61,11 @@ const panels = {
       const inner = `<time>${d}</time><span><b>${esc(C.bare(r.name || "") || "没写商户")}</b>${small ? `<small>${small}</small>` : ""}</span><span class="n">${exact(r.amt)}</span>`, c = `item log${r.who === "排除" ? " not" : ""}${r.waiting ? " wait" : ""}`;
       return `<li>${r.tag ? `<button type="button" class="${c}" data-act="row" data-id="${esc(r.tag)}">${inner}</button>` : `<div class="${c}">${inner}</div>`}</li>`;
     }).join("");
-    return [one ? `${esc(one.card)} 刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", (one ? `<p class="hint">${md(one.from)} 到 ${md(one.to)} 刷的，${md(one.closes)} 出账${one.page === S.month ? "" : `，算 ${mon(one.page)}的额度`}。</p>` : "") + (li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>'), out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
+    return [one ? `${esc(one.card)} 刷了 ${usd(one.amt)}` : S?.cur ? `${mon(S.month)}刷了 ${usd(S.cur.spent)}` : "这个月的账", (one ? `<p class="hint">${md(one.from)} 到 ${md(one.to)} 刷的，${md(one.closes)} 出账。</p>` : "") + (li ? `<ul class="rows">${li}</ul>` : '<p class="none">还没有记账。</p>'), out(CFG.url, "打开表格") + (Store.settings?.() ? '<button type="button" class="btn soft" data-act="device">这台设备</button>' : "")];
+  },
+  wage() {
+    const w = S?.cur?.wages.find(x => x.month === pick), li = (w?.jobs || []).filter(x => x.amt).map(x => `<li class="item job"><span><b>${esc(x.name)}</b><small>${x.paid ? "已到账" : (x.tax ? x.tax + "，" : "") + "还没到账"}</small></span><span class="n">${exact(x.amt)}</span></li>`).join("");
+    return [w ? `${mon(w.month)}赚了 ${usd(w.amt)}` : "工资", li ? `<p class="hint">只算已经上过的班。</p><ul class="rows">${li}</ul>` : '<p class="none">只算已经上过的班，这个月还没有。</p>', out(CFG.url, "打开表格")];
   },
   plan() {
     const P = S?.plan, t = today(), runs = [];
@@ -179,7 +182,7 @@ function save() {
 /* ---------- taps and keys ---------- */
 const acts = {
   add: () => openForm(), close: b => b.closest("dialog").close(), save, how: () => more($("f-more").hidden), sync: () => Store.refresh(true), fix: () => Store.fix(ST.why),
-  list: () => { pick = ""; show("list"); }, card: b => { pick = b.dataset.id; show("list"); }, plan: () => show("plan"), device: () => show("device"), install: () => show("install"),
+  list: () => { pick = ""; show("list"); }, card: b => { pick = b.dataset.id; show("list"); }, wage: b => { pick = b.dataset.id; show("wage"); }, plan: () => show("plan"), device: () => show("device"), install: () => show("install"),
   move: b => { move = b.getAttribute("aria-expanded") === "true" ? "" : b.dataset.on; fill(); },
   row: b => { const r = S.recent.find(x => x.tag === b.dataset.id); if (r) { $("info").close(); openForm(r); } },
   del: b => { if (b.dataset.sure) { const r = form.old; $("add").close(); Store.undo(r); draw(); toast("删掉了"); } else { b.dataset.sure = 1; b.textContent = "真的删掉"; } },
